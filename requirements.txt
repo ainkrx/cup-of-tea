@@ -1,0 +1,15 @@
+# Python Dependencies for cup-of-tea
+# Streamlit - web app framework for the app (app.py)
+streamlit
+# python-dotenv - loads GEMINI_API_KEY from .env for local dev
+python-dotenv
+# LangChain Core - message primitives (SystemMessage, HumanMessage, AIMessage)
+langchain-core
+# LangChain Google GenAI - LangChain wrapper for calling the Gemini API
+langchain-google-genai
+# PyPDF2 - extracts text from uploaded PDF resumes
+PyPDF2
+# python-docx - creates and modifies Microsoft Word (.docx) documents programmatically
+python-docx
+# markdown - renders chat message text as HTML
+markdown

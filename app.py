@@ -1,17 +1,18 @@
 import os
 import streamlit as st
+import markdown as md
 from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from PyPDF2 import PdfReader
+from docx import Document
+
+load_dotenv()
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
 
 def init():
-  load_dotenv()
-  os.environ["GOOGLE_API_KEY"] = "your_google_api_key"
-
   st.set_page_config(page_title="cup-of-tea", page_icon="🍵", layout="centered")
   st.title("🍵 cup-of-tea | why don't you chill a bit?")
-
   st.markdown("""
   <style>
   .floating-icon {
@@ -74,78 +75,128 @@ def init():
 
 def load_llm():
   if "llm" not in st.session_state:
-    st.session_state["llm"] = ChatGoogleGenerativeAI(model="gemini-2.5-pro")
+    if GEMINI_API_KEY:
+      try:
+        st.session_state["llm"] = ChatGoogleGenerativeAI(model="gemini-3.5-flash", api_key=GEMINI_API_KEY)
+      except Exception as e:
+        st.sidebar.error(f"Failed to initialize ChatGoogleGenerativeAI: {e}")
+    else:
+      st.session_state["llm"] = None
+      st.sidebar.markdown('*Note:* **GEMINI API key not found** in .env.')
   return st.session_state["llm"]
 
-def get_chat_history():
-  if "chat_history" not in st.session_state:
-    st.session_state["chat_history"] = []
-  return st.session_state["chat_history"]
+def get_chat_history(mode_key):
+  key = f"chat_history_{mode_key}"
+  if key not in st.session_state:
+    st.session_state[key] = []
+  return st.session_state[key]
+
+def render_chat_history(chat_history):
+  with st.container(height=300):
+    for msg in chat_history:
+      if isinstance(msg, SystemMessage):
+        continue
+      isUser = isinstance(msg, HumanMessage)
+      role = "user" if isUser else "assistant"
+      with st.chat_message(role):
+        st.markdown(msg.text)
 
 def mode_logic():
   mode = st.sidebar.radio("Choose a mode", ["📄 Review resume", "👥 Future consultation", "💬 Let's have a chat"])
-
   if mode == "📄 Review resume":
     st.subheader("✍️ Upload Resume")
-    uploaded_file = st.file_uploader("Upload your Resume in PDF", type=["pdf"])
-    if st.button("🔍 Analyze Resume"):
-      if uploaded_file is None:
+    history_placeholder = st.empty()
+    with history_placeholder.container():
+      render_chat_history(get_chat_history("resume"))
+    with st.form(key="resume_form", clear_on_submit=True):
+      uploaded_file = st.file_uploader("Upload your Resume in PDF or Word", type=["pdf", "docx"])
+      user_input = st.text_area("Describe your career goals, concerns, or experiences. I can also help you to prepare for interviews.")
+      submitted = st.form_submit_button("🔍 Analyze Resume")
+    if submitted:
+      if uploaded_file is None and "resume_text" not in st.session_state:
         st.warning("Resume cannot be empty. How can I help you review it if I don't have it? 😞")
       else:
-        chat_history = get_chat_history()
+        chat_history = get_chat_history("resume")
         llm = load_llm()
-        chat_history.clear()
-        chat_history.append(SystemMessage(content="You are a professional resume reviewer. Provide feedback on structure, language, and content."))
-
-        pdf_reader = PdfReader(uploaded_file)
-        text = ""
-        for page in pdf_reader.pages:
-          text += page.extract_text()
-        chat_history.append(HumanMessage(content=text))
-
-        response = llm.invoke(chat_history)
+        if not chat_history:
+          chat_history.append(SystemMessage(content="You are a professional resume reviewer. Provide feedback on structure, language, and content. Do not save any of the information from the resume."))
+        resume_text = ""
+        display_msg = ""
+        if uploaded_file is not None:
+          display_msg = f"Sent *{uploaded_file.name}*"
+          if uploaded_file.name.endswith(".pdf"):
+            pdf_reader = PdfReader(uploaded_file)
+            for page in pdf_reader.pages:
+              resume_text += page.extract_text()
+          elif uploaded_file.name.endswith(".docx"):
+            doc = Document(uploaded_file)
+            for para in doc.paragraphs:
+              resume_text += para.text + "\n"
+        if resume_text.strip():
+          st.session_state["resume_text"] = resume_text
+        text = st.session_state.get("resume_text", "")
+        if user_input.strip():
+          text += f"\n\nAdditional context from user: {user_input}"
+          display_msg += f"\n\n{user_input}"
+        llm_messages = chat_history + [HumanMessage(content=text)]
+        chat_history.append(HumanMessage(content=display_msg))
+        with history_placeholder.container():
+          render_chat_history(chat_history)
+          with st.spinner("Thinking..."):
+            response = llm.invoke(llm_messages)
         chat_history.append(response)
-
-        st.markdown("### 💬 AI Suggestions:")
-        st.write(response.content)
+      with history_placeholder.container():
+        render_chat_history(get_chat_history("resume"))
 
   elif mode == "👥 Future consultation":
     st.subheader("🧭 Career Guidance")
-    user_input = st.text_area("Describe your career goals, concerns, or experiences. I can also help you to prepare for interviews.")
-    if st.button("💬 Get Advice"):
+    history_placeholder = st.empty()
+    with history_placeholder.container():
+      render_chat_history(get_chat_history("consultation"))
+    with st.form(key="consultation_form", clear_on_submit=True):
+      user_input = st.text_area("Describe your career goals, concerns, or experiences. I can also help you to prepare for interviews.")
+      submitted = st.form_submit_button("💬 Get Advice")
+    if submitted:
       if not user_input.strip():
         st.warning("Please provide some details about your situation.")
       else:
-        chat_history = get_chat_history()
+        chat_history = get_chat_history("consultation")
         llm = load_llm()
-        chat_history.clear()
-        chat_history.append(SystemMessage(content="You are an experienced career counselor providing personalized advice on career development, job searching, interviews, skill building, and overcoming career challenges."))
+        if not chat_history:
+          chat_history.append(SystemMessage(content="You are an experienced career counselor providing personalized advice on career development, job searching, interviews, skill building, and overcoming career challenges."))
         chat_history.append(HumanMessage(content=user_input))
-
-        response = llm.invoke(chat_history)
+        with history_placeholder.container():
+          render_chat_history(chat_history)
+          with st.spinner("Thinking..."):
+            response = llm.invoke(chat_history)
         chat_history.append(response)
-
-        st.markdown("### 💬 Career Advice:")
-        st.write(response.content)
+    with history_placeholder.container():
+      render_chat_history(get_chat_history("consultation"))
 
   elif mode == "💬 Let's have a chat":
     st.subheader("🗣️ Casual Conversation")
-    user_message = st.text_area("What's on your mind? Share anything you'd like to talk about.")
-
-    if st.button("💬 Chat with AI"):
+    history_placeholder = st.empty()
+    with history_placeholder.container():
+      render_chat_history(get_chat_history("chat"))
+    with st.form(key="chat_form", clear_on_submit=True):
+      user_message = st.text_area("What's on your mind? Share anything you'd like to talk about.")
+      submitted = st.form_submit_button("💬 Chat with AI")
+    if submitted:
       if not user_message.strip():
         st.warning("Please enter a message to start the conversation.")
       else:
-        chat_history = get_chat_history()
+        chat_history = get_chat_history("chat")
         llm = load_llm()
-        chat_history.append(SystemMessage(content="You are a friendly conversational AI companion. Engage in natural, supportive conversations on any topic."))
+        if not chat_history:
+          chat_history.append(SystemMessage(content="You are a friendly conversational AI companion. Engage in natural, supportive conversations on any topic."))
         chat_history.append(HumanMessage(content=user_message))
-
-        response = llm.invoke(chat_history)
+        with history_placeholder.container():
+          render_chat_history(chat_history)
+          with st.spinner("Thinking..."):
+            response = llm.invoke(chat_history)
         chat_history.append(response)
-
-        st.markdown("### 💬 AI Response:")
-        st.write(response.content)
+    with history_placeholder.container():
+      render_chat_history(get_chat_history("chat"))
 
 def main():
   init()
