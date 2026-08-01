@@ -11,7 +11,7 @@ load_dotenv()
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
 
 def init():
-  st.set_page_config(page_title="cup-of-tea", page_icon="🍵", layout="centered")
+  st.set_page_config(page_title="cup-of-tea", page_icon="🍵", layout="wide")
   st.title("🍵 cup-of-tea | why don't you chill a bit?")
   st.markdown("""
   <style>
@@ -60,6 +60,17 @@ def init():
   .tooltip:hover .tooltiptext {
     visibility: visible;
   }
+  h1 { font-size: 2rem !important; }
+  h2, h3 { font-size: 1.2rem !important; }
+  [data-testid="stHeader"] { height: 0rem; }
+  .block-container { padding-top: 2rem !important; padding-bottom: 2rem !important; }
+  [data-testid="stFileUploader"] { width: 100% !important; }
+  [data-testid="stFileUploaderDropzone"] { padding: 0.5rem 1rem !important; min-height: unset !important; }
+  [data-testid="stFileUploaderDropzone"] button { padding: 0rem 0.75rem !important; font-size: 0.85rem !important; }
+  [data-testid="stFileUploaderDropzoneInstructions"] { font-size: 0.85rem !important; }
+  [data-testid="stElementContainer"]:has(.floating-icon) { margin-bottom: -20px; }
+  </style>
+  </style>
   </style>
   <div class="floating-icon">✨</div>
   <div class="floating-icon">🌈</div>
@@ -202,7 +213,6 @@ def main():
   init()
   mode_logic()
   st.markdown("""
-  <hr>
   <p style="text-decoration: none;">⚠️ Please do not input any sensitive information here. Please <a href="https://ai.google.dev/gemini-api/terms" target="_blank" style="text-decoration: underline; color: white" >read this</a> before using this service.</p>
   """, unsafe_allow_html=True)
   
